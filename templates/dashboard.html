@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — DP-KYC{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>📊 Model Dashboard</h1>
+  <p class="page-sub">Live comparison of Normal KYC vs Privacy-Preserving DP KYC</p>
+</div>
+
+<div id="notReady" class="alert-box">
+  ⚠️ Models not trained yet. <a href="/">Go to Home</a> and click "Train Models" first.
+</div>
+
+<div id="dashContent" class="hidden">
+
+  <!-- Metric Cards -->
+  <div class="metric-grid">
+    <div class="metric-card">
+      <div class="metric-label">Normal KYC Accuracy</div>
+      <div class="metric-value" id="normalAcc">—</div>
+      <div class="metric-badge badge-red">❌ No Privacy</div>
+    </div>
+    <div class="metric-card highlight">
+      <div class="metric-label">DP KYC Accuracy</div>
+      <div class="metric-value" id="dpAcc">—</div>
+      <div class="metric-badge badge-green">✅ ε-Protected</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Normal ROC-AUC</div>
+      <div class="metric-value" id="normalAuc">—</div>
+      <div class="metric-badge badge-red">❌ Data Exposed</div>
+    </div>
+    <div class="metric-card highlight">
+      <div class="metric-label">DP ROC-AUC</div>
+      <div class="metric-value" id="dpAuc">—</div>
+      <div class="metric-badge badge-green">✅ Protected</div>
+    </div>
+  </div>
+
+  <!-- Privacy Budget -->
+  <div class="section-title">🔐 Privacy Budget & Mechanisms</div>
+  <div class="budget-row">
+    <div class="budget-item">
+      <span class="budget-label">Feature ε (all mechanisms)</span>
+      <span class="budget-val" id="featEps">—</span>
+    </div>
+    <div class="budget-item">
+      <span class="budget-label">Feature δ</span>
+      <span class="budget-val" id="featDelta">—</span>
+    </div>
+    <div class="budget-item">
+      <span class="budget-label">Model ε (DP-SGD)</span>
+      <span class="budget-val" id="modelEps">—</span>
+    </div>
+    <div class="budget-item">
+      <span class="budget-label">Rényi DP ε (α=10)</span>
+      <span class="budget-val" id="rdpEps">—</span>
+    </div>
+  </div>
+  <div class="budget-row">
+    <div class="budget-item" style="grid-column: span 2">
+      <span class="budget-label">DP Mechanisms Active</span>
+      <div id="mechsList" class="mechanisms-used-list"></div>
+    </div>
+    <div class="budget-item">
+      <span class="budget-label">Dataset</span>
+      <span class="budget-val" id="dataSize">—</span>
+    </div>
+    <div class="budget-item">
+      <span class="budget-label">AML Flags (SVT)</span>
+      <span class="budget-val" id="amlFlags">—</span>
+    </div>
+  </div>
+
+  <!-- Attack Simulation -->
+  <div class="section-title">🔍 Attacker Reconstruction Analysis</div>
+  <div class="attack-grid">
+    <div class="attack-card attack-bad">
+      <div class="attack-title">Plain KYC ❌</div>
+      <div class="attack-metric">
+        <span>Cosine Similarity</span>
+        <span id="plainCos" class="attack-val">—</span>
+      </div>
+      <div class="attack-metric">
+        <span>Reconstruction MSE</span>
+        <span id="plainMse" class="attack-val">—</span>
+      </div>
+      <div class="attack-verdict">Attacker CAN reconstruct face data</div>
+    </div>
+    <div class="attack-vs">VS</div>
+    <div class="attack-card attack-good">
+      <div class="attack-title">DP KYC ✅</div>
+      <div class="attack-metric">
+        <span>Cosine Similarity</span>
+        <span id="dpCos" class="attack-val">—</span>
+      </div>
+      <div class="attack-metric">
+        <span>Reconstruction MSE</span>
+        <span id="dpMse" class="attack-val">—</span>
+      </div>
+      <div class="attack-verdict">Attacker CANNOT reconstruct face data</div>
+    </div>
+  </div>
+
+  <!-- Plots -->
+  <div class="section-title">📈 Generated Plots</div>
+  <div class="plots-grid">
+    <div class="plot-card">
+      <h3>Normal vs DP KYC Comparison</h3>
+      <img id="plotComparison" src="" alt="Loading…" class="plot-img" />
+    </div>
+    <div class="plot-card">
+      <h3>Attacker Reconstruction Simulation</h3>
+      <img id="plotAttack" src="" alt="Loading…" class="plot-img" />
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadDashboard() {
+  const res = await fetch("/api/metrics");
+  if (!res.ok) return;
+
+  const m = await res.json();
+  if (m.error) return;
+
+  document.getElementById("notReady").classList.add("hidden");
+  document.getElementById("dashContent").classList.remove("hidden");
+
+  document.getElementById("normalAcc").textContent  = (m.normal.accuracy * 100).toFixed(2) + "%";
+  document.getElementById("dpAcc").textContent      = (m.dp.accuracy * 100).toFixed(2) + "%";
+  document.getElementById("normalAuc").textContent  = m.normal.roc_auc.toFixed(4);
+  document.getElementById("dpAuc").textContent      = m.dp.roc_auc.toFixed(4);
+
+  document.getElementById("featEps").textContent    = "ε = " + m.privacy_budget.feature_epsilon;
+  document.getElementById("featDelta").textContent  = "δ = " + m.privacy_budget.feature_delta;
+  document.getElementById("modelEps").textContent   = "ε = " + m.privacy_budget.model_epsilon.toFixed(3);
+  document.getElementById("rdpEps").textContent     = "ε = " + (m.privacy_budget.rdp_epsilon || "—");
+  document.getElementById("dataSize").textContent   = m.dataset.train_size + " train / " + m.dataset.test_size + " test";
+  document.getElementById("amlFlags").textContent   = (m.dataset.aml_flagged_dp || 0) + " flagged (DP)";
+
+  const mechsList = document.getElementById("mechsList");
+  if (m.privacy_budget.mechanisms_used) {
+    mechsList.innerHTML = m.privacy_budget.mechanisms_used
+      .map(name => `<span class="mech-tag">${name}</span>`).join("");
+  }
+
+  document.getElementById("plainCos").textContent   = m.attack.plain_cosine_sim.toFixed(4);
+  document.getElementById("plainMse").textContent   = m.attack.plain_mse.toFixed(6);
+  document.getElementById("dpCos").textContent      = m.attack.dp_cosine_sim.toFixed(4);
+  document.getElementById("dpMse").textContent      = m.attack.dp_mse.toFixed(6);
+
+  loadPlot("kyc_comparison",   "plotComparison");
+  loadPlot("attack_simulation","plotAttack");
+}
+
+async function loadPlot(name, imgId) {
+  const res = await fetch("/api/plot/" + name);
+  if (!res.ok) return;
+  const d = await res.json();
+  document.getElementById(imgId).src = d.image;
+}
+
+loadDashboard();
+</script>
+{% endblock %}

@@ -1,0 +1,35 @@
+{
+  "n_users": 300,
+  "face_embedding_dim": 128,
+  "tabular_features": [
+    "age",
+    "income",
+    "credit_score",
+    "num_accounts",
+    "transaction_count",
+    "is_pep",
+    "country_risk",
+    "loan_default_history",
+    "sanctions_check",
+    "doc_authenticity_score",
+    "biometric_liveness_score",
+    "device_risk_score",
+    "network_anomaly_score",
+    "transaction_velocity",
+    "aml_risk_score"
+  ],
+  "label": "verified",
+  "verified_count": 268,
+  "flagged_count": 32,
+  "dp_mechanisms": [
+    "Gaussian (face embeddings)",
+    "Gaussian (continuous tabular)",
+    "Laplace (income, transaction_velocity)",
+    "Randomized Response (is_pep, loan_default, sanctions)",
+    "Exponential Mechanism (country_risk)",
+    "Sparse Vector Technique (AML threshold)",
+    "RAPPOR (frequency estimation)",
+    "Moments Accountant (budget tracking)",
+    "Renyi DP (composition)"
+  ]
+}

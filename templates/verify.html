@@ -1,0 +1,454 @@
+﻿{% extends "base.html" %}
+{% block title %}Verify User — DP-KYC{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>👤 KYC Verification</h1>
+  <p class="page-sub">Just like opening a bank account — upload your ID and fill basic details</p>
+</div>
+
+<div class="verify-layout">
+
+  <!-- ── Left: What the public fills ─────────────────────────── -->
+  <div class="verify-form-card">
+
+    <!-- Step 1: Photos -->
+    <div class="form-step">
+      <div class="step-badge">Step 1</div>
+      <div class="step-title">Upload Photos</div>
+    </div>
+
+    <div class="photo-upload-grid-small">
+      <div class="photo-drop-zone" id="selfieZone" onclick="document.getElementById('selfieInput').click()">
+        <input type="file" id="selfieInput" accept="image/*" style="display:none" onchange="handlePhoto('selfie', this)" />
+        <div id="selfiePreview" class="photo-preview-wrap">
+          <div class="photo-drop-icon">🤳</div>
+          <div class="photo-drop-label">Selfie</div>
+          <div class="photo-drop-sub">Clear face photo</div>
+        </div>
+      </div>
+
+      <div class="photo-drop-zone" id="idDocZone" onclick="document.getElementById('idDocInput').click()">
+        <input type="file" id="idDocInput" accept="image/*" style="display:none" onchange="handlePhoto('id_doc', this)" />
+        <div id="idDocPreview" class="photo-preview-wrap">
+          <div class="photo-drop-icon">🪪</div>
+          <div class="photo-drop-label">ID Document</div>
+          <div class="photo-drop-sub">Aadhaar / PAN / Passport</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="photoStatus" class="photo-status-bar hidden">
+      <span id="photoStatusText">Extracting face embedding...</span>
+    </div>
+
+    <!-- Step 2: Basic details -->
+    <div class="form-step" style="margin-top:1.5rem">
+      <div class="step-badge">Step 2</div>
+      <div class="step-title">Basic Details</div>
+    </div>
+
+    <div class="form-group">
+      <label>Full Name</label>
+      <input type="text" id="full_name" placeholder="As on ID document" class="form-input" />
+    </div>
+    <div class="form-row-2">
+      <div class="form-group">
+        <label>Date of Birth</label>
+        <input type="date" id="dob" class="form-input" value="1992-06-15" />
+      </div>
+      <div class="form-group">
+        <label>Annual Income (₹)</label>
+        <input type="number" id="income" value="750000" class="form-input" />
+      </div>
+    </div>
+    <div class="form-row-2">
+      <div class="form-group">
+        <label>PAN Number</label>
+        <input type="text" id="pan" placeholder="ABCDE1234F" maxlength="10" class="form-input" style="text-transform:uppercase" />
+      </div>
+      <div class="form-group">
+        <label>Mobile Number</label>
+        <input type="tel" id="mobile" placeholder="+91 98765 43210" class="form-input" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Country of Residence</label>
+      <select id="country" class="form-input">
+        <option value="0">India</option>
+        <option value="0">USA</option>
+        <option value="0">UK</option>
+        <option value="0">Singapore</option>
+        <option value="1">UAE</option>
+        <option value="1">Malaysia</option>
+        <option value="2">Iran</option>
+        <option value="2">North Korea</option>
+        <option value="2">Myanmar</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Are you a Politically Exposed Person (PEP)?</label>
+      <select id="is_pep" class="form-input">
+        <option value="0">No</option>
+        <option value="1">Yes — I hold / held a public office</option>
+      </select>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" style="width:100%" onclick="runKYC()">
+        Submit KYC Application
+      </button>
+    </div>
+
+    <div class="auto-computed-note">
+      Everything else (credit score, AML risk, device fingerprint, liveness, document authenticity)
+      is computed automatically by the system — you don't fill those.
+    </div>
+  </div>
+
+  <!-- ── Right: Results ──────────────────────────────────────── -->
+  <div class="verify-results">
+
+    <div id="verifyPlaceholder" class="verify-placeholder">
+      <div class="placeholder-icon">🔐</div>
+      <p>Fill in your details and click Submit</p>
+      <p style="font-size:0.8rem;margin-top:0.5rem;color:#8b949e">Photos are optional — system will simulate face embedding if not provided</p>
+    </div>
+
+    <!-- Normal KYC -->
+    <div id="resultNormal" class="result-card hidden">
+      <div class="result-header result-header-red">
+        <span class="result-mode">Normal KYC — No Privacy</span>
+        <span id="normalVerdict" class="result-verdict">—</span>
+      </div>
+      <div class="result-body">
+        <div class="result-row"><span>Confidence</span><span id="normalConf">—</span></div>
+        <div class="result-row"><span>Privacy</span><span class="badge-red-sm">Raw face data stored — leakable</span></div>
+        <div class="result-row"><span>Attacker can reconstruct face?</span><span id="normalAttack" style="font-weight:700">—</span></div>
+        <div class="result-row"><span>Cosine similarity</span><span id="normalCos">—</span></div>
+        <div id="normalRiskFactors" class="risk-factors-inline"></div>
+        <div class="embed-preview">
+          <div class="embed-label">Face embedding stored (first 8 of 128 dims)</div>
+          <div id="normalEmbed" class="embed-bars"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DP KYC -->
+    <div id="resultDP" class="result-card hidden">
+      <div class="result-header result-header-green">
+        <span class="result-mode">DP KYC — Privacy Protected</span>
+        <span id="dpVerdict" class="result-verdict">—</span>
+      </div>
+      <div class="result-body">
+        <div class="result-row"><span>Confidence</span><span id="dpConf">—</span></div>
+        <div class="result-row"><span>Privacy budget</span><span id="dpEps" class="badge-green-sm">—</span></div>
+        <div class="result-row"><span>Rényi DP</span><span id="dpRdp" class="badge-green-sm">—</span></div>
+        <div class="result-row"><span>Attacker can reconstruct face?</span><span id="dpAttack" style="font-weight:700">—</span></div>
+        <div class="result-row"><span>Cosine similarity after DP</span><span id="dpCos">—</span></div>
+        <div class="result-row"><span>AML alert (SVT)</span><span id="dpAml">—</span></div>
+        <div id="dpRiskFactors" class="risk-factors-inline"></div>
+        <div class="embed-preview">
+          <div class="embed-label">Original vs DP-protected embedding</div>
+          <div id="dpEmbedOrig" class="embed-bars embed-orig"></div>
+          <div class="embed-legend"><span class="dot dot-blue"></span>Original &nbsp;<span class="dot dot-red"></span>Protected (stored)</div>
+          <div id="dpEmbedProt" class="embed-bars embed-prot"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Auto-computed fields panel -->
+    <div id="autoComputedPanel" class="auto-computed-panel hidden">
+      <div class="acp-title">System-Computed Fields (not entered by user)</div>
+      <div class="acp-grid" id="acpGrid"></div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selfieEmbedding = null;
+
+// ── Photo handling ─────────────────────────────────────────────
+async function handlePhoto(type, input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  // Show image preview
+  const reader = new FileReader();
+  reader.onload = e => {
+    const el = document.getElementById(type === "selfie" ? "selfiePreview" : "idDocPreview");
+    el.innerHTML = `<img src="${e.target.result}" style="width:100%;height:100%;object-fit:cover;border-radius:8px"/>`;
+  };
+  reader.readAsDataURL(file);
+
+  if (type !== "selfie") return;
+
+  // Extract face embedding from selfie
+  const statusBar = document.getElementById("photoStatus");
+  statusBar.classList.remove("hidden");
+  document.getElementById("photoStatusText").textContent = "Extracting face embedding...";
+
+  const formData = new FormData();
+  formData.append("file", file);
+
+  try {
+    const res  = await fetch("/api/extract_face", { method: "POST", body: formData });
+    const data = await res.json();
+
+    if (data.embedding_full) {
+      selfieEmbedding = data.embedding_full;
+      document.getElementById("photoStatusText").textContent =
+        `Embedding extracted (${data.backend}) — Liveness: ${(data.liveness_score*100).toFixed(0)}%`;
+      statusBar.style.background = "rgba(63,185,80,0.1)";
+      statusBar.style.borderColor = "rgba(63,185,80,0.3)";
+      statusBar.style.color = "#3fb950";
+    } else {
+      selfieEmbedding = null;
+      document.getElementById("photoStatusText").textContent = "Could not process photo — using simulated embedding";
+      statusBar.style.background = "rgba(210,153,34,0.1)";
+      statusBar.style.borderColor = "rgba(210,153,34,0.3)";
+      statusBar.style.color = "#d29922";
+    }
+  } catch(e) {
+    console.error(e);
+    document.getElementById("photoStatusText").textContent = "Photo error: " + e.message;
+  }
+}
+
+// ── Derive system fields from user inputs ──────────────────────
+function deriveSystemFields() {
+  const income  = parseFloat(document.getElementById("income").value) || 500000;
+  const dob     = document.getElementById("dob").value;
+  const country = parseFloat(document.getElementById("country").value) || 0;
+  const is_pep  = parseFloat(document.getElementById("is_pep").value) || 0;
+
+  // Age from DOB
+  const age = dob ? Math.floor((Date.now() - new Date(dob)) / (365.25*24*3600*1000)) : 30;
+
+  // Simulate credit score from income (real system pulls from CIBIL/Experian)
+  const credit_score = Math.min(900, Math.max(300, 500 + Math.log(income / 10000) * 40));
+
+  // Simulate transaction count from income bracket
+  const transaction_count = Math.round(20 + (income / 100000) * 15);
+
+  // Simulate num_accounts from age
+  const num_accounts = Math.min(8, Math.max(1, Math.floor(age / 12)));
+
+  // Liveness & doc auth from photo (or default high values)
+  const liveness = selfieEmbedding ? 0.92 : 0.88;
+  const doc_auth = selfieEmbedding ? 0.90 : 0.85;
+
+  // Device & network risk — simulated (real: from browser fingerprint)
+  const device_risk  = 0.05 + Math.random() * 0.05;
+  const network_risk = 0.03 + Math.random() * 0.04;
+
+  // Transaction velocity — simulated (real: from bank transaction history)
+  const tx_velocity = 1.5 + (income / 500000) * 2;
+
+  // AML score — composite
+  const aml = Math.min(1, 0.05 + is_pep * 0.3 + country * 0.1 + (credit_score < 500 ? 0.2 : 0));
+
+  return {
+    age, income, credit_score: Math.round(credit_score),
+    num_accounts, transaction_count,
+    is_pep, country_risk: country,
+    loan_default_history: 0,
+    sanctions_check: 0,
+    doc_authenticity_score: doc_auth,
+    biometric_liveness_score: liveness,
+    device_risk_score: parseFloat(device_risk.toFixed(3)),
+    network_anomaly_score: parseFloat(network_risk.toFixed(3)),
+    transaction_velocity: parseFloat(tx_velocity.toFixed(2)),
+    aml_risk_score: parseFloat(aml.toFixed(3)),
+    _real_face_embedding: selfieEmbedding,
+  };
+}
+
+// ── Render helpers ─────────────────────────────────────────────
+function renderEmbedBars(id, values, color) {
+  const el = document.getElementById(id);
+  el.innerHTML = "";
+  const max = Math.max(...values.map(Math.abs), 0.001);
+  values.forEach(v => {
+    const bar = document.createElement("div");
+    bar.className = "embed-bar";
+    const fill = document.createElement("div");
+    fill.className = "embed-fill";
+    fill.style.width = Math.abs(v) / max * 100 + "%";
+    fill.style.background = color;
+    fill.style.marginLeft = v < 0 ? "auto" : "0";
+    const label = document.createElement("span");
+    label.className = "embed-num";
+    label.textContent = v.toFixed(4);
+    bar.appendChild(fill); bar.appendChild(label); el.appendChild(bar);
+  });
+}
+
+function renderRiskFactors(containerId, factors) {
+  const el = document.getElementById(containerId);
+  if (!factors || !factors.length) { el.innerHTML = ""; return; }
+  const sevColor = { CRITICAL:"#ff0000", HIGH:"#f85149", MEDIUM:"#d29922" };
+  el.innerHTML = `<div class="risk-inline-title">Risk Factors Detected</div>` +
+    factors.map(rf => `
+      <div class="risk-factor-row">
+        <span>${rf.factor}</span>
+        <span class="sev-badge" style="background:${(sevColor[rf.severity]||'#8b949e')}22;color:${sevColor[rf.severity]||'#8b949e'}">${rf.severity}</span>
+      </div>`).join("");
+}
+
+function showAutoComputed(fields) {
+  const panel = document.getElementById("autoComputedPanel");
+  panel.classList.remove("hidden");
+  const labels = {
+    age: "Age (from DOB)",
+    credit_score: "Credit Score (CIBIL)",
+    num_accounts: "Bank Accounts",
+    transaction_count: "Monthly Transactions",
+    doc_authenticity_score: "Doc Authenticity",
+    biometric_liveness_score: "Liveness Score",
+    device_risk_score: "Device Risk",
+    network_anomaly_score: "Network Risk",
+    transaction_velocity: "Tx Velocity/day",
+    aml_risk_score: "AML Risk Score",
+  };
+  const grid = document.getElementById("acpGrid");
+  grid.innerHTML = Object.entries(labels).map(([k, label]) => {
+    const val = fields[k];
+    const display = typeof val === "number" && val < 2 ? (val * 100).toFixed(0) + "%" : val;
+    return `<div class="acp-item"><span class="acp-label">${label}</span><span class="acp-val">${display}</span></div>`;
+  }).join("");
+}
+
+// ── Main submit ────────────────────────────────────────────────
+async function runKYC() {
+  document.getElementById("verifyPlaceholder").classList.add("hidden");
+
+  const fields = deriveSystemFields();
+
+  // Get real device fingerprint from FingerprintJS
+  let deviceRisk = 0.05;
+  try {
+    const fp = await window._fpPromise;
+    const result = await fp.get();
+    // Use visitorId hash to derive a stable risk score
+    // In production: send visitorId to ThreatMetrix/Sardine for real scoring
+    const hash = result.visitorId;
+    deviceRisk = 0.03 + (parseInt(hash.slice(-2), 16) / 255) * 0.08; // 0.03–0.11 for normal devices
+    console.log("[FingerprintJS] visitorId:", hash, "device_risk:", deviceRisk.toFixed(3));
+  } catch(e) {
+    console.log("[FingerprintJS] unavailable, using default");
+  }
+
+  const payload = {
+    ...fields,
+    full_name: document.getElementById("full_name").value,
+    dob: document.getElementById("dob").value,
+    device_risk_from_js: parseFloat(deviceRisk.toFixed(4)),
+    use_dp: true,
+  };
+
+  // Show loading state
+  document.getElementById("verifyPlaceholder").innerHTML = `
+    <div class="placeholder-icon">⏳</div>
+    <p>Running enrichment checks...</p>
+    <p style="font-size:0.78rem;color:#8b949e;margin-top:0.5rem">
+      Checking sanctions lists · VPN detection · AML scoring
+    </p>`;
+  document.getElementById("verifyPlaceholder").classList.remove("hidden");
+
+  // Run enriched (DP) + normal in parallel
+  const [dDP, dNormal] = await Promise.all([
+    fetch("/api/verify_enriched", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({...payload, use_dp: true}),
+    }).then(r => r.json()),
+    fetch("/api/verify_enriched", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({...payload, use_dp: false}),
+    }).then(r => r.json()),
+  ]);
+
+  if (dNormal.error || dDP.error) { alert("Train models first from the Home page."); return; }
+
+  document.getElementById("verifyPlaceholder").classList.add("hidden");
+
+  // Show enrichment panel
+  if (dDP.enrichment) showEnrichmentPanel(dDP.enrichment);
+  showAutoComputed({...fields, device_risk_score: deviceRisk});
+
+  // Normal result
+  document.getElementById("resultNormal").classList.remove("hidden");
+  document.getElementById("normalVerdict").textContent = dNormal.verified ? "VERIFIED" : "FLAGGED";
+  document.getElementById("normalVerdict").className = "result-verdict " + (dNormal.verified ? "verdict-green" : "verdict-red");
+  document.getElementById("normalConf").textContent = dNormal.confidence + "%";
+  document.getElementById("normalAttack").textContent = dNormal.attacker_can_reconstruct ? "YES" : "NO";
+  document.getElementById("normalAttack").style.color = dNormal.attacker_can_reconstruct ? "#f85149" : "#3fb950";
+  document.getElementById("normalCos").textContent = dNormal.reconstruction_cosine_sim;
+  renderEmbedBars("normalEmbed", dNormal.original_embedding_preview, "#e74c3c");
+  renderRiskFactors("normalRiskFactors", dNormal.risk_factors);
+
+  // DP result
+  document.getElementById("resultDP").classList.remove("hidden");
+  document.getElementById("dpVerdict").textContent = dDP.verified ? "VERIFIED" : "FLAGGED";
+  document.getElementById("dpVerdict").className = "result-verdict " + (dDP.verified ? "verdict-green" : "verdict-red");
+  document.getElementById("dpConf").textContent = dDP.confidence + "%";
+  document.getElementById("dpEps").textContent = "ε = " + dDP.privacy_epsilon;
+  document.getElementById("dpRdp").textContent = "ε_rdp = " + dDP.rdp_epsilon;
+  document.getElementById("dpAttack").textContent = dDP.attacker_can_reconstruct ? "YES" : "NO";
+  document.getElementById("dpAttack").style.color = dDP.attacker_can_reconstruct ? "#f85149" : "#3fb950";
+  document.getElementById("dpCos").textContent = dDP.reconstruction_cosine_sim;
+  document.getElementById("dpAml").textContent = dDP.aml_flagged ? "FLAGGED (SVT)" : "Clear";
+  document.getElementById("dpAml").style.color = dDP.aml_flagged ? "#f85149" : "#3fb950";
+  renderEmbedBars("dpEmbedOrig", dDP.original_embedding_preview, "#3498db");
+  renderEmbedBars("dpEmbedProt", dDP.protected_embedding_preview, "#e74c3c");
+  renderRiskFactors("dpRiskFactors", dDP.risk_factors);
+}
+
+function showEnrichmentPanel(e) {
+  // Build or update enrichment info panel
+  let panel = document.getElementById("enrichmentPanel");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "enrichmentPanel";
+    panel.className = "enrichment-panel";
+    document.querySelector(".verify-results").prepend(panel);
+  }
+
+  const netDetails = e.network_details || {};
+  const sanDetails = e.sanctions_details || {};
+  const amlFlags   = e.aml_flags || [];
+
+  panel.innerHTML = `
+    <div class="enrich-title">Live API Enrichment Results</div>
+    <div class="enrich-grid">
+      <div class="enrich-item ${e.network_anomaly_score > 0.5 ? 'enrich-bad' : 'enrich-good'}">
+        <div class="enrich-label">Network Check <span class="enrich-src">ip-api.com</span></div>
+        <div class="enrich-val">${e.network_anomaly_score > 0.5 ? 'SUSPICIOUS' : 'CLEAN'}</div>
+        <div class="enrich-sub">
+          ${netDetails.country || 'Unknown'} · 
+          ${netDetails.vpn ? 'VPN ' : ''}${netDetails.tor ? 'Tor ' : ''}${netDetails.proxy ? 'Proxy ' : ''}${netDetails.hosting ? 'Datacenter' : 'Residential'}
+        </div>
+      </div>
+      <div class="enrich-item ${e.sanctions_check ? 'enrich-bad' : 'enrich-good'}">
+        <div class="enrich-label">Sanctions Check <span class="enrich-src">OpenSanctions + OFAC</span></div>
+        <div class="enrich-val">${e.sanctions_check ? 'HIT' : 'CLEAR'}</div>
+        <div class="enrich-sub">Score: ${(e.sanctions_score * 100).toFixed(0)}% · OFAC, UN, EU, UK, Interpol</div>
+      </div>
+      <div class="enrich-item ${e.aml_risk_score > 0.5 ? 'enrich-bad' : 'enrich-good'}">
+        <div class="enrich-label">AML Score <span class="enrich-src">In-house model</span></div>
+        <div class="enrich-val">${e.aml_risk_level || 'LOW'}</div>
+        <div class="enrich-sub">${amlFlags.length ? amlFlags[0] : 'No flags'}</div>
+      </div>
+      <div class="enrich-item enrich-good">
+        <div class="enrich-label">Device Risk <span class="enrich-src">FingerprintJS</span></div>
+        <div class="enrich-val">${e.device_risk_score < 0.3 ? 'NORMAL' : 'RISKY'}</div>
+        <div class="enrich-sub">Score: ${(e.device_risk_score * 100).toFixed(1)}%</div>
+      </div>
+    </div>
+  `;
+}
+</script>
+{% endblock %}

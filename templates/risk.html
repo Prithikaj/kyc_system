@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}Risk Engine — DP-KYC{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>⚠️ AML Risk Engine</h1>
+  <p class="page-sub">Anti-Money Laundering scoring with Sparse Vector Technique DP protection</p>
+</div>
+
+<div class="risk-layout">
+  <div class="risk-form-card">
+    <h2>Risk Assessment Input</h2>
+
+    <div class="risk-section-label">Document Verification</div>
+    <div class="form-group">
+      <label>Document Authenticity Score (0-1)</label>
+      <input type="range" id="doc_auth" min="0" max="1" step="0.01" value="0.95" class="range-input" oninput="updateVal('doc_auth_val', this.value)" />
+      <span id="doc_auth_val" class="range-val">0.95</span>
+    </div>
+    <div class="form-group">
+      <label>Biometric Liveness Score (0-1)</label>
+      <input type="range" id="bio_live" min="0" max="1" step="0.01" value="0.95" class="range-input" oninput="updateVal('bio_live_val', this.value)" />
+      <span id="bio_live_val" class="range-val">0.95</span>
+    </div>
+
+    <div class="risk-section-label">Device & Network</div>
+    <div class="form-group">
+      <label>Device Risk Score (0=safe, 1=risky)</label>
+      <input type="range" id="dev_risk" min="0" max="1" step="0.01" value="0.05" class="range-input" oninput="updateVal('dev_risk_val', this.value)" />
+      <span id="dev_risk_val" class="range-val">0.05</span>
+    </div>
+    <div class="form-group">
+      <label>Network Anomaly Score (VPN/Proxy)</label>
+      <input type="range" id="net_anom" min="0" max="1" step="0.01" value="0.05" class="range-input" oninput="updateVal('net_anom_val', this.value)" />
+      <span id="net_anom_val" class="range-val">0.05</span>
+    </div>
+
+    <div class="risk-section-label">Transaction Behavior</div>
+    <div class="form-group">
+      <label>Transaction Velocity (per day)</label>
+      <input type="range" id="tx_vel" min="0" max="50" step="0.5" value="2" class="range-input" oninput="updateVal('tx_vel_val', this.value)" />
+      <span id="tx_vel_val" class="range-val">2</span>
+    </div>
+    <div class="form-group">
+      <label>AML Risk Score (0-1)</label>
+      <input type="range" id="aml_score" min="0" max="1" step="0.01" value="0.1" class="range-input" oninput="updateVal('aml_score_val', this.value)" />
+      <span id="aml_score_val" class="range-val">0.1</span>
+    </div>
+
+    <div class="risk-section-label">Compliance Flags</div>
+    <div class="form-group">
+      <label>Loan Default History</label>
+      <select id="loan_def" class="form-input">
+        <option value="0">No</option>
+        <option value="1">Yes</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Sanctions List Match</label>
+      <select id="sanctions" class="form-input">
+        <option value="0">No Match</option>
+        <option value="1">Match Found</option>
+      </select>
+    </div>
+
+    <button class="btn btn-primary" style="width:100%;margin-top:1rem" onclick="runRiskAssessment()">
+      Run Risk Assessment
+    </button>
+  </div>
+
+  <div class="risk-results">
+    <div id="riskPlaceholder" class="verify-placeholder">
+      <div class="placeholder-icon">⚠️</div>
+      <p>Submit inputs to run AML risk assessment</p>
+    </div>
+
+    <div id="riskOutput" class="hidden">
+      <div class="risk-score-card">
+        <div class="risk-score-label">Overall Risk Level</div>
+        <div id="riskLevel" class="risk-level-badge">—</div>
+        <div id="amlFlagStatus" class="aml-flag">—</div>
+      </div>
+
+      <div class="risk-factors-card">
+        <div class="risk-factors-title">Risk Factors Detected</div>
+        <div id="riskFactorsList"></div>
+        <div id="noRiskFactors" class="no-risk hidden">No risk factors detected</div>
+      </div>
+
+      <div class="dp-protection-card">
+        <div class="dp-prot-title">DP Protection Applied</div>
+        <div class="dp-prot-row">
+          <span>Mechanism</span>
+          <span class="dp-prot-val">Sparse Vector Technique</span>
+        </div>
+        <div class="dp-prot-row">
+          <span>AML Threshold</span>
+          <span class="dp-prot-val">0.6 (with Laplace noise)</span>
+        </div>
+        <div class="dp-prot-row">
+          <span>Privacy Budget</span>
+          <span class="dp-prot-val">ε = 1.0</span>
+        </div>
+        <div class="dp-prot-row">
+          <span>Guarantee</span>
+          <span class="dp-prot-val">Exact AML score not revealed</span>
+        </div>
+        <div id="rappor-section" class="rappor-section">
+          <div class="dp-prot-title" style="margin-top:1rem">RAPPOR Encoding (Credit Score)</div>
+          <div id="rapporBits" class="rappor-bits"></div>
+          <div class="rappor-note">Privatized bit vector — original credit bucket not recoverable</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function updateVal(id, val) {
+  document.getElementById(id).textContent = parseFloat(val).toFixed(2);
+}
+
+async function runRiskAssessment() {
+  if (!document.getElementById("riskOutput")) return;
+
+  const body = {
+    age: 35,
+    income: 500000,
+    credit_score: 680,
+    num_accounts: 3,
+    transaction_count: 80,
+    is_pep: 0,
+    country_risk: 0,
+    loan_default_history: parseFloat(document.getElementById("loan_def").value),
+    sanctions_check:      parseFloat(document.getElementById("sanctions").value),
+    doc_authenticity_score:    parseFloat(document.getElementById("doc_auth").value),
+    biometric_liveness_score:  parseFloat(document.getElementById("bio_live").value),
+    device_risk_score:         parseFloat(document.getElementById("dev_risk").value),
+    network_anomaly_score:     parseFloat(document.getElementById("net_anom").value),
+    transaction_velocity:      parseFloat(document.getElementById("tx_vel").value),
+    aml_risk_score:            parseFloat(document.getElementById("aml_score").value),
+    use_dp: true,
+  };
+
+  const res = await fetch("/api/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) { alert("Train models first."); return; }
+  const d = await res.json();
+
+  document.getElementById("riskPlaceholder").classList.add("hidden");
+  document.getElementById("riskOutput").classList.remove("hidden");
+
+  const levelColors = { LOW: "#3fb950", MEDIUM: "#d29922", HIGH: "#f85149", CRITICAL: "#ff0000" };
+  const lvl = d.risk_level || "LOW";
+  const badge = document.getElementById("riskLevel");
+  badge.textContent = lvl;
+  badge.style.background = (levelColors[lvl] || "#3fb950") + "22";
+  badge.style.color = levelColors[lvl] || "#3fb950";
+  badge.style.borderColor = (levelColors[lvl] || "#3fb950") + "66";
+
+  const amlEl = document.getElementById("amlFlagStatus");
+  amlEl.textContent = d.aml_flagged ? "AML Alert Triggered (SVT)" : "No AML Alert";
+  amlEl.style.color = d.aml_flagged ? "#f85149" : "#3fb950";
+
+  const list = document.getElementById("riskFactorsList");
+  list.innerHTML = "";
+  if (d.risk_factors && d.risk_factors.length > 0) {
+    document.getElementById("noRiskFactors").classList.add("hidden");
+    d.risk_factors.forEach(rf => {
+      const row = document.createElement("div");
+      row.className = "risk-factor-row";
+      const sevColor = { CRITICAL: "#ff0000", HIGH: "#f85149", MEDIUM: "#d29922" }[rf.severity] || "#8b949e";
+      row.innerHTML = `<span>${rf.factor}</span><span class="sev-badge" style="background:${sevColor}22;color:${sevColor}">${rf.severity}</span>`;
+      list.appendChild(row);
+    });
+  } else {
+    document.getElementById("noRiskFactors").classList.remove("hidden");
+  }
+
+  if (d.rappor_bits) {
+    const bitsEl = document.getElementById("rapporBits");
+    bitsEl.innerHTML = d.rappor_bits.map(b =>
+      `<span class="rappor-bit ${b ? 'bit-on' : 'bit-off'}">${b}</span>`
+    ).join("");
+  }
+}
+</script>
+{% endblock %}

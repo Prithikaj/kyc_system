@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}DP-KYC — Home{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="hero-content">
+    <div class="hero-badge">Differential Privacy · Fintech · AI</div>
+    <h1 class="hero-title">
+      Privacy-Preserving<br/>
+      <span class="gradient-text">KYC Verification</span>
+    </h1>
+    <p class="hero-sub">
+      Enterprise-grade Know Your Customer verification powered by
+      Differential Privacy — face embeddings and financial data are
+      mathematically protected. Attackers cannot reconstruct raw data.
+    </p>
+    <div class="hero-actions">
+      <button id="trainBtn" class="btn btn-primary" onclick="startTraining()">
+        <span class="btn-icon">⚡</span> Train Models
+      </button>
+      <a href="/verify" class="btn btn-outline">Verify a User →</a>
+    </div>
+  </div>
+  <div class="hero-visual">
+    <div class="dp-diagram">
+      <div class="dp-node node-user">👤 User Data</div>
+      <div class="dp-arrow">↓</div>
+      <div class="dp-node node-dp">🔐 DP Noise Added<br/><small>ε = 1.0, δ = 1e-5</small></div>
+      <div class="dp-arrow">↓</div>
+      <div class="dp-node node-model">🧠 DP-SGD Model</div>
+      <div class="dp-arrow">↓</div>
+      <div class="dp-node node-result">✅ Verified / ❌ Flagged</div>
+    </div>
+  </div>
+</section>
+
+<!-- Training Progress Modal -->
+<div id="trainModal" class="modal hidden">
+  <div class="modal-box">
+    <h2>🚀 Training Pipeline</h2>
+    <div id="trainSteps" class="train-steps"></div>
+    <div class="progress-bar-wrap">
+      <div id="progressBar" class="progress-bar" style="width:0%"></div>
+    </div>
+    <p id="trainStatus" class="train-status">Initialising…</p>
+    <div id="trainDone" class="hidden">
+      <p class="success-msg">✅ Models trained successfully!</p>
+      <a href="/dashboard" class="btn btn-primary">View Dashboard →</a>
+    </div>
+  </div>
+</div>
+
+<!-- Feature Cards -->
+<section class="features">
+  <div class="feature-card">
+    <div class="feature-icon">🎭</div>
+    <h3>Face Embedding Protection</h3>
+    <p>128-dim face vectors are protected with Gaussian Mechanism before storage or inference. Cosine similarity drops from ~1.0 to ~0.15.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">💰</div>
+    <h3>Financial Data Privacy</h3>
+    <p>Income and credit scores use Laplace Mechanism. Binary flags (PEP status) use Randomized Response for local DP.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">🧠</div>
+    <h3>DP-SGD Training</h3>
+    <p>Neural network trained with Opacus — per-sample gradient clipping + Gaussian noise ensures the model cannot memorise individuals.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">🔍</div>
+    <h3>Attack Simulation</h3>
+    <p>Demonstrates that an adversary cannot reconstruct original face data from DP-protected embeddings — proven mathematically.</p>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const STEPS = [
+  "Generating dataset…",
+  "Preprocessing data…",
+  "Applying DP to features…",
+  "Training Normal KYC model…",
+  "Training DP-SGD KYC model…",
+  "Running attack simulation…",
+  "Done",
+];
+
+async function startTraining() {
+  document.getElementById("trainModal").classList.remove("hidden");
+  document.getElementById("trainBtn").disabled = true;
+
+  const res = await fetch("/api/train", { method: "POST" });
+  const data = await res.json();
+  if (data.status === "already_trained") {
+    document.getElementById("trainStatus").textContent = "Already trained!";
+    document.getElementById("trainDone").classList.remove("hidden");
+    return;
+  }
+  pollTraining();
+}
+
+function pollTraining() {
+  const interval = setInterval(async () => {
+    const res  = await fetch("/api/train/status");
+    const data = await res.json();
+
+    const stepsEl = document.getElementById("trainSteps");
+    stepsEl.innerHTML = "";
+    data.log.forEach((entry, i) => {
+      const msg = entry.replace("step:", "");
+      const div = document.createElement("div");
+      div.className = "train-step " + (i === data.log.length - 1 ? "active" : "done");
+      div.textContent = (i === data.log.length - 1 ? "⏳ " : "✅ ") + msg;
+      stepsEl.appendChild(div);
+    });
+
+    const pct = Math.min(Math.round((data.log.length / STEPS.length) * 100), 95);
+    document.getElementById("progressBar").style.width = pct + "%";
+    document.getElementById("trainStatus").textContent = data.log.at(-1)?.replace("step:", "") || "Working…";
+
+    if (data.done) {
+      clearInterval(interval);
+      document.getElementById("progressBar").style.width = "100%";
+      document.getElementById("trainStatus").textContent = "Complete!";
+      document.getElementById("trainDone").classList.remove("hidden");
+    }
+    if (data.error) {
+      clearInterval(interval);
+      document.getElementById("trainStatus").textContent = "Error: " + data.error;
+      document.getElementById("trainStatus").style.color = "#e74c3c";
+    }
+  }, 1500);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}DP Techniques — DP-KYC{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>🔬 Differential Privacy Techniques</h1>
+  <p class="page-sub">All 8 DP mechanisms used in this system — with formulas, use cases, and real-world deployments</p>
+</div>
+
+<div class="dp-intro-banner">
+  <div class="dp-intro-text">
+    <strong>What is Differential Privacy?</strong>
+    A mathematical guarantee that the output of an algorithm is nearly identical
+    whether or not any single individual's data is included.
+    Formally: <code>P[M(D) ∈ S] ≤ e^ε · P[M(D') ∈ S] + δ</code>
+    for all adjacent datasets D, D' differing in one record.
+  </div>
+  <div class="dp-intro-stats">
+    <div class="dp-stat"><span class="dp-stat-val">8</span><span class="dp-stat-label">Mechanisms</span></div>
+    <div class="dp-stat"><span class="dp-stat-val">ε=1.0</span><span class="dp-stat-label">Privacy Budget</span></div>
+    <div class="dp-stat"><span class="dp-stat-val">δ=1e-5</span><span class="dp-stat-label">Failure Prob</span></div>
+  </div>
+</div>
+
+<div id="mechanismsGrid" class="mechanisms-grid"></div>
+
+<div class="composition-section">
+  <div class="section-title">📐 Privacy Budget Composition</div>
+  <div class="composition-grid">
+    <div class="comp-card">
+      <div class="comp-title">Basic Composition</div>
+      <div class="comp-formula">ε_total = Σ εᵢ</div>
+      <div class="comp-desc">Sequential composition: total budget is sum of individual budgets. Simple but loose.</div>
+    </div>
+    <div class="comp-card">
+      <div class="comp-title">Advanced Composition</div>
+      <div class="comp-formula">ε_total ≈ √(2k·ln(1/δ)) · ε + k·ε(e^ε - 1)</div>
+      <div class="comp-desc">Tighter bound for k mechanisms. Used when running many queries.</div>
+    </div>
+    <div class="comp-card">
+      <div class="comp-title">Rényi Composition</div>
+      <div class="comp-formula">ε_dp = ε_rdp + log(1/δ)/(α-1)</div>
+      <div class="comp-desc">Tightest bound. Used in DP-SGD via Moments Accountant. Deployed in TF Privacy.</div>
+    </div>
+    <div class="comp-card">
+      <div class="comp-title">Parallel Composition</div>
+      <div class="comp-formula">ε_total = max(εᵢ)</div>
+      <div class="comp-desc">When mechanisms operate on disjoint subsets of data, budget is the maximum.</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadMechanisms() {
+  const res = await fetch("/api/dp_mechanisms");
+  const mechanisms = await res.json();
+  const grid = document.getElementById("mechanismsGrid");
+
+  mechanisms.forEach((m, i) => {
+    const card = document.createElement("div");
+    card.className = "mech-card";
+    card.style.borderColor = m.color + "66";
+    card.innerHTML = `
+      <div class="mech-header" style="border-color:${m.color}44; background:${m.color}11">
+        <div class="mech-num">${String(i+1).padStart(2,'0')}</div>
+        <div>
+          <div class="mech-name">${m.name}</div>
+          <div class="mech-type" style="color:${m.color}">${m.type}</div>
+        </div>
+      </div>
+      <div class="mech-body">
+        <div class="mech-formula"><code>${m.formula}</code></div>
+        <div class="mech-row"><span class="mech-label">Used for</span><span>${m.used_for}</span></div>
+        <div class="mech-row"><span class="mech-label">Noise type</span><span>${m.noise_type}</span></div>
+        <div class="mech-row"><span class="mech-label">Real world</span><span class="mech-rw">${m.real_world}</span></div>
+        ${m.epsilon !== null ? `<div class="mech-eps" style="background:${m.color}22;color:${m.color}">ε = ${m.epsilon}</div>` : ''}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+loadMechanisms();
+</script>
+{% endblock %}

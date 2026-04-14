@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}DP-KYC System{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <!-- FingerprintJS — free device fingerprinting -->
+  <script>
+    window._fpPromise = import('https://openfpcdn.io/fingerprintjs/v4').then(FingerprintJS => FingerprintJS.load());
+  </script>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="shield">🔐</span>
+      <span class="brand-text">DP<span class="accent">KYC</span></span>
+      <span class="nav-tag">Enterprise</span>
+    </div>
+    <ul class="nav-links">
+      <li><a href="/"          class="nav-link {% if request.path == '/' %}active{% endif %}">Home</a></li>
+      <li><a href="/dashboard" class="nav-link {% if request.path == '/dashboard' %}active{% endif %}">Dashboard</a></li>
+      <li><a href="/verify"    class="nav-link {% if request.path == '/verify' %}active{% endif %}">Verify User</a></li>
+      <li><a href="/risk"      class="nav-link {% if request.path == '/risk' %}active{% endif %}">Risk Engine</a></li>
+      <li><a href="/privacy"   class="nav-link {% if request.path == '/privacy' %}active{% endif %}">DP Techniques</a></li>
+    </ul>
+    <div id="modelIndicator" class="model-indicator">● Not Trained</div>
+  </nav>
+
+  <main class="main-content">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
